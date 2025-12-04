@@ -1,0 +1,153 @@
+from flask import Flask, render_template_string, request
+import requests
+
+app = Flask(__name__)
+
+API_KEY = "b34063896b7552583a71d7864215b439"  # Replace with your OpenWeatherMap API key
+UNSPLASH_ACCESS_KEY = "YOUR_UNSPLASH_ACCESS_KEY"  # Replace with your Unsplash API key
+DEFAULT_BG = "https://images.unsplash.com/photo-1502082553048-f009c37129b9?auto=format&fit=crop&w=1350&q=80"
+
+HTML = """
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Weather Dashboard</title>
+    <style>
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            text-align: center;
+            color: #fff;
+            position: relative;
+            min-height: 100vh;
+            overflow: hidden;
+            background-image: url('{{background}}');
+            background-size: cover;
+            background-position: center;
+        }
+        input {
+            padding: 10px;
+            border-radius: 5px;
+            border: none;
+            width: 200px;
+        }
+        button {
+            padding: 10px 15px;
+            border-radius: 5px;
+            background-color: #0288d1;
+            color: white;
+            border: none;
+            cursor: pointer;
+        }
+        .weather-box {
+            background-color: rgba(0, 0, 0, 0.5);
+            padding: 20px;
+            margin-top: 20px;
+            border-radius: 10px;
+            display: inline-block;
+        }
+        img { vertical-align: middle; }
+        /* Snow/Rain overlays */
+        .snow, .rain {
+            position: fixed;
+            top:0;
+            left:0;
+            width:100%;
+            height:100%;
+            pointer-events:none;
+            z-index:1;
+        }
+        .snow div, .rain div {
+            position: absolute;
+            top: -10px;
+            opacity: 0.8;
+            animation-name: fall;
+            animation-timing-function: linear;
+            animation-iteration-count: infinite;
+        }
+        .snow div {
+            width: 8px;
+            height: 8px;
+            background: white;
+            border-radius: 50%;
+        }
+        .rain div {
+            width: 2px;
+            height: 12px;
+            background: #00aaff;
+        }
+        @keyframes fall {
+            0% {transform: translateY(0px);}
+            100% {transform: translateY(100vh);}
+        }
+    </style>
+</head>
+<body>
+    <h1>Weather Dashboard</h1>
+    <form method="get">
+        Enter City: <input type="text" name="city" placeholder="e.g., Detroit">
+        <button type="submit">Get Weather</button>
+    </form>
+
+    {% if weather %}
+        {% if weather['main'] == 'Snow' %}
+        <div class="snow">
+            {% for i in range(50) %}
+            <div style="left:{{ (i*2)%100 }}%; animation-duration: {{ 3+(i%5) }}s;"></div>
+            {% endfor %}
+        </div>
+        {% elif weather['main'] == 'Rain' %}
+        <div class="rain">
+            {% for i in range(50) %}
+            <div style="left:{{ (i*2)%100 }}%; animation-duration: {{ 2+(i%5) }}s;"></div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        <div class="weather-box">
+            <h2>{{weather['name']}}</h2>
+            <p><img src="http://openweathermap.org/img/wn/{{weather['icon']}}@2x.png" alt="icon"></p>
+            <p><strong>{{weather['temp']}}°F</strong></p>
+            <p>{{weather['description'].title()}}</p>
+        </div>
+    {% endif %}
+</body>
+</html>
+"""
+
+# Function to get city image from Unsplash
+def get_city_image(city):
+    try:
+        url = f"https://api.unsplash.com/search/photos?query={city}&client_id={UNSPLASH_ACCESS_KEY}&orientation=landscape&per_page=1"
+        r = requests.get(url).json()
+        return r['results'][0]['urls']['regular']
+    except:
+        return DEFAULT_BG
+
+@app.route("/", methods=["GET"])
+def home():
+    city = request.args.get("city")
+    weather = None
+    background = DEFAULT_BG
+
+    if city:
+        # Get weather from OpenWeatherMap
+        url = f"http://api.openweathermap.org/data/2.5/weather?q={city}&units=imperial&appid={API_KEY}"
+        r = requests.get(url).json()
+        if r.get("main"):
+            main_weather = r['weather'][0]['main']
+            icon_code = r['weather'][0]['icon']
+            weather = {
+                "name": r["name"],
+                "temp": round(r["main"]["temp"]),   # Rounded Fahrenheit
+                "description": r["weather"][0]["description"],
+                "icon": icon_code,
+                "main": main_weather
+            }
+            # Dynamic city background
+            background = get_city_image(city)
+
+    return render_template_string(HTML, weather=weather, background=background)
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=80)
